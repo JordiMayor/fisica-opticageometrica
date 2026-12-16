@@ -83,3 +83,37 @@ for(const k of ['s','y','f']){$(k).oninput=()=>{const input=$(k);if(input.readOn
 function renderMath(){for(const e of document.querySelectorAll('[data-tex]')){if(window.katex)window.katex.render(e.dataset.tex,e,{displayMode:true,throwOnError:false});else e.textContent=e.dataset.tex}}window.addEventListener('load',renderMath);
 function layoutLabels(){const labels=[...board.querySelectorAll('[data-label]')],used=[],segments=[...board.querySelectorAll('line')].map(e=>['x1','y1','x2','y2'].map(k=>+e.getAttribute(k)));for(const p of board.querySelectorAll('[data-ray]')){const n=p.getAttribute('d').match(/-?\d+(?:\.\d+)?(?:e[+-]?\d+)?/gi)?.map(Number);if(n?.length===6)segments.push(n.slice(0,4),n.slice(2,6))}const intersects=(b,l)=>{const [x,y,X,Y]=l;let lo=0,hi=1;for(const [p,q] of [[-(X-x),x-b.x],[X-x,b.x+b.width-x],[-(Y-y),y-b.y],[Y-y,b.y+b.height-y]]){if(!p){if(q<0)return false;continue}const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return false}return true};for(const e of labels){const x=+e.getAttribute('x'),y=+e.getAttribute('y');let placed=false;for(const d of [0,18,36,54,72,90,108,126]){for(const [dx,dy] of [[0,d],[0,-d],[d,0],[-d,0],[d,d],[-d,-d]]){e.setAttribute('x',x+dx);e.setAttribute('y',y+dy);const a=e.getBBox(),b={x:a.x-4,y:a.y-4,width:a.width+8,height:a.height+8};if(b.x<8||b.y<8||b.x+b.width>952||b.y+b.height>492||used.some(u=>b.x<u.x+u.width&&b.x+b.width>u.x&&b.y<u.y+u.height&&b.y+b.height>u.y)||segments.some(l=>intersects(b,l)))continue;used.push(b);placed=true;break}if(placed)break}if(!placed){e.setAttribute('visibility','hidden')}else if(Math.hypot(+e.getAttribute('x')-x,+e.getAttribute('y')-y)>30){line(x,y,+e.getAttribute('x'),+e.getAttribute('y')-8,muted,.55,true)}board.append(e)}}
 function pos(e){const p=board.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(board.getScreenCTM().inverse())}board.onpointerdown=e=>{if(mode==='vision')return;const p=pos(e),q=states[mode],{X,Y}=transform;if(Math.abs(p.x-X(q.s))<18&&Math.abs(p.y-Y(q.y))<18)drag='y';else if(Math.abs(p.x-X(q.s))<18&&p.y>=Y(q.y)-10&&p.y<=240)drag='s';else if(q.type!=='plane'&&Math.abs(p.y-230)<18&&(Math.abs(p.x-X(q.f))<18||(mode==='lens'&&Math.abs(p.x-X(-q.f))<18)||(mode==='mirror'&&Math.abs(p.x-X(2*q.f))<18)))drag='f';if(drag){board.setPointerCapture(e.pointerId);drag={key:drag,scale:transform.scale,factor:drag==='f'&&mode==='mirror'&&Math.abs(p.x-X(2*q.f))<18?2:1}}};board.onpointermove=e=>{if(!drag)return;const p=pos(e),q=states[mode],k=drag.key,v=k==='y'?(230-p.y)/drag.scale:(p.x-480)/drag.scale;q[k]=k==='s'?Math.min(-1,Math.round(v)):k==='y'?Math.max(1,Math.round(v)):Math.sign(q.f)*Math.max(1,Math.round(Math.abs(v)/drag.factor));$(k).value=String(q[k]);$(k).setCustomValidity('');$(k).style.borderColor='';if(k==='f'&&q.given==='other')$('other').value=Number((mode==='lens'?100/q.f:2*q.f).toPrecision(10));else updateDerived();render()};board.onpointerup=board.onpointercancel=()=>{if(drag){drag=null;sync()}};board.ondblclick=e=>{if(mode==='vision')return;const p=pos(e),q=states[mode],{X,Y}=transform;const k=Math.abs(p.x-X(q.s))<22?(Math.abs(p.y-Y(q.y))<22?'y':'s'):'f';if(!$(k+'l').hidden){const target=k==='f'&&q.given==='other'?'other':k;$(target).focus();$(target).select()}};sync();
+
+// Estadístiques compartides amb el laboratori de Física (/admin).
+// Una sessió per pestanya; no s'envien valors numèrics dels exercicis ni dades identificatives d'alumnes.
+(()=>{
+ if(navigator.doNotTrack==='1'||navigator.globalPrivacyControl===true)return;
+ // El servei d'estadístiques només està disponible al domini de producció.
+ if(location.origin!=='https://fisica.jordimayor.net')return;
+ let session;
+ try{session=sessionStorage.getItem('jm-physics-session')||crypto.randomUUID();sessionStorage.setItem('jm-physics-session',session)}catch{session=crypto.randomUUID()}
+ let referrer='';try{referrer=new URL(document.referrer).origin}catch{}
+ let last='',lastActivity='',sending=false;const queue=[];
+ function snapshot(kind){
+   const q=states[mode],activity='optic_'+mode+'_'+q.type;
+   const phase=mode==='vision'?(q.correct?'optic_corrected':'optic_uncorrected'):['optic_object','optic_parallel','optic_center','sum'][stage];
+   const step=$('step').textContent||'';
+   const key=JSON.stringify([activity,phase,step]);
+   if(kind!=='page'&&key===last)return;
+   if(kind!=='page'&&activity!==lastActivity)kind='activity';
+   last=key;lastActivity=activity;
+   queue.push({kind,session,path:'/opticageometrica/',referrer,activity,phase,step});
+   // La API central limita a un esdeveniment per segon i sessió.
+   if(queue.length>20)queue.splice(1,1);
+   flush();
+ }
+ async function flush(){
+   if(sending||!queue.length)return;sending=true;
+   const event=queue.shift();
+   try{await fetch('/api/event',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(event),keepalive:true})}catch{}
+   setTimeout(()=>{sending=false;flush()},1200);
+ }
+ snapshot('page');
+ const observer=new MutationObserver(()=>snapshot('step'));
+ observer.observe($('step'),{childList:true,subtree:true,characterData:true});
+})();
