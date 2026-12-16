@@ -53,14 +53,28 @@ el('ellipse',{cx:445,cy:250,rx:23,ry:68,fill:'#639b95',stroke:'#e0f5ef','stroke-
 anatomy('M 570 103 C 655 110 710 172 710 250 C 710 328 655 390 570 397','none','#f6a8a2',4);
 line(35,250,925,250,muted,.8,true);
 if(q.correct){const d=q.type==='my'?'M 220 145 Q 245 250 220 355 L 250 355 Q 225 250 250 145 Z':'M 235 145 Q 275 250 235 355 Q 195 250 235 145 Z';anatomy(d,'#245b58',white,2.8)}
-for(const [i,dy] of [-18,18].entries()){const c=colors[i],h=q.correct?dy*(q.type==='my'?1.25:.75):dy;line(40,250+dy,235,250+dy,c);line(235,250+dy,445,250+h,c);const yr=250+h*(fx-ret)/(fx-445);line(445,250+h,ret,yr,c);if(fx>ret)line(ret,yr,fx,250,c,1,true)}
-if(q.type==='ast'&&!q.correct){for(const dy of [-9,9]){line(445,250+dy,640,250,colors[2]);line(640,250,710,250-dy*(710-640)/(640-445),colors[2])}dot(640,250,colors[2]);label(640,280,'F₁',colors[2])}
-dot(fx,250,'#f5d86d');label(fx,285,q.type==='ast'&&!q.correct?'F₂':'Focus','#f5d86d');
+// Reduced-eye paraxial illustration: all rays originate at A and meet at A′.
+const ox=65,oy=195,lx=235,ex=445,axis=250,iy=axis+25,imColor='#9ce5b3';
+arrow(ox,axis,ox,oy,white,2.4);label(ox,oy-14,'A');label(ox,axis+25,'Objecte');
+function imageRay(hit,c,targetX=fx,targetY=iy){
+const atL=oy+(hit-oy)*(lx-ox)/(ex-ox);
+const lensY=q.correct?atL+(q.type==='my'?-5:5):atL;
+if(q.correct){line(ox,oy,lx,lensY,c);line(lx,lensY,ex,hit,c)}else line(ox,oy,ex,hit,c);
+const atRet=hit+(targetY-hit)*(ret-ex)/(targetX-ex);
+line(ex,hit,ret,atRet,c);
+if(targetX>ret)line(ret,atRet,targetX,targetY,c,1,true);
+return atRet;
+}
+const retinaHits=[imageRay(232,colors[0]),imageRay(260,colors[1])];
+if(q.type==='ast'&&!q.correct){imageRay(248,colors[2],640,iy);arrow(640,axis,640,iy,imColor,1.5);label(640,iy+20,'A′₁',imColor)}
+if(fx>ret){line(fx,axis,fx,iy,imColor,2,true);el('path',{d:'M '+(fx-5)+' '+(iy-8)+' L '+fx+' '+iy+' L '+(fx+5)+' '+(iy-8),fill:'none',stroke:imColor,'stroke-width':1.5,'stroke-dasharray':'4 3'})}else arrow(fx,axis,fx,iy,imColor,2.2);
+label(fx,iy+23,q.type==='ast'&&!q.correct?'A′₂':'A′',imColor);
+if(!q.correct){line(ret,Math.min(...retinaHits),ret,Math.max(...retinaHits),'#f5d86d',3);label(860,310,'Imatge desenfocada','#f5d86d')}else label(790,300,'Imatge nítida',imColor);
 // Dedicated label bands above and below the anatomy, away from light paths.
 function callout(x,y,tx,ty,t){el('path',{d:'M '+x+' '+y+' L '+tx+' '+(ty+(ty<250?8:-16)),stroke:'#a3c2b4','stroke-width':.85,fill:'none'});el('circle',{cx:x,cy:y,r:2.4,fill:'#c6ded2'});el('text',{x:tx,y:ty,fill:white,'text-anchor':'middle',style:'font-size:13px'},t)}
 if(q.correct)callout(235,145,200,76,'Lent correctora');
 callout(343,190,306,105,'Còrnia');callout(401,203,390,56,'Iris');callout(445,182,480,40,'Cristal·lí');callout(602,158,580,59,'Humor vitri');callout(689,164,730,75,'Retina');callout(412,250,310,447,'Pupil·la');callout(415,335,430,465,'Músculs ciliars');callout(748,339,818,423,'Nervi òptic');
-$('step').textContent=q.correct?'Amb correcció':'Sense correcció';$('theory').innerHTML='<strong>'+theory[q.type][0]+'</strong><p>'+theory[q.type][1]+'</p><p><strong>Anatomia:</strong> la còrnia refracta la llum; l’iris regula l’obertura de la pupil·la; el cristal·lí modifica la seua potència per acomodar la visió; la retina transforma la llum en senyals nerviosos, que es transmeten pel nervi òptic. L’humor vitri ompli la cavitat posterior de l’ull.</p>';$('result').innerHTML='<div class="answer">'+(q.correct?'Focus sobre la retina.':q.type==='my'?'Focus davant de la retina.':q.type==='ast'?'Dos focus en meridians diferents.':'Focus darrere de la retina.')+'</div><p>Esquema òptic i anatòmic qualitatiu, no a escala.</p>'+visionProblem(q);const input=$('vision-distance');if(input)input.onchange=()=>{const v=Number(input.value);if(v>=Number(input.min)&&Number.isFinite(v)){q.distance=v;render()}}}
+$('step').textContent=q.correct?'Amb correcció':'Sense correcció';$('theory').innerHTML='<strong>'+theory[q.type][0]+'</strong><p>'+theory[q.type][1]+'</p><p><strong>Anatomia:</strong> la còrnia refracta la llum; l’iris regula l’obertura de la pupil·la; el cristal·lí modifica la seua potència per acomodar la visió; la retina transforma la llum en senyals nerviosos, que es transmeten pel nervi òptic. L’humor vitri ompli la cavitat posterior de l’ull.</p>';$('result').innerHTML='<div class="answer">'+(q.correct?'Focus sobre la retina.':q.type==='my'?'Focus davant de la retina.':q.type==='ast'?'Dos focus en meridians diferents.':'Focus darrere de la retina.')+'</div><p>Esquema òptic i anatòmic qualitatiu, no a escala. A és l’objecte; A′ és la imatge invertida. Si la imatge es formaria darrere de la retina, es dibuixa amb traç discontinu.</p>'+visionProblem(q);const input=$('vision-distance');if(input)input.onchange=()=>{const v=Number(input.value);if(v>=Number(input.min)&&Number.isFinite(v)){q.distance=v;render()}}}
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(timer){clearInterval(timer);timer=null;$('play').textContent='Animar'}mode=b.dataset.mode;stage=3;sync()});$('type').onchange=()=>{const q=states[mode];q.type=$('type').value;if(mode==='lens')q.f=Math.abs(q.f)*(q.type==='conv'?1:-1);if(mode==='mirror')q.f=Math.abs(q.f)*(q.type==='conc'?-1:1);sync()};$('given').onchange=()=>{states[mode].given=$('given').value;sync()};
 $('other').oninput=()=>{if(mode==='vision'||states[mode].given!=='other')return;const input=$('other'),v=input.valueAsNumber,f=mode==='lens'?100/v:v/2,ok=Number.isFinite(v)&&Number.isFinite(f)&&v*focalSign()>0&&f!==0;input.setCustomValidity(ok?'':(mode==='lens'?'La potència P':'El radi R')+' ha de ser '+(focalSign()>0?'positiu':'negatiu')+' i no nul.');input.style.borderColor=ok?'':'#c62828';if(!ok)return;states[mode].f=f;updateDerived();render()};$('other').onchange=()=>{if(!$('other').checkValidity())$('other').reportValidity()};
 function focalSign(){return mode==='lens'?(states.lens.type==='conv'?1:-1):(states.mirror.type==='conc'?-1:1)}
